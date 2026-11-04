@@ -39,7 +39,9 @@ MATCH_THRESHOLD = 25
 MAX_COMPLETION_TOKENS = 16000
 # Safety valve: stop self-chaining after this many chained invocations even if
 # jobs remain, so a persistent failure can't re-bill the model API + Lambda forever.
-MAX_CHAIN_DEPTH = 30
+# At ~11 minutes and ~35 MiniMax jobs per invocation, 130 links covers the full
+# day between scheduled runs; 30 stopped after ~5.5h while ~700 jobs/day arrive.
+MAX_CHAIN_DEPTH = 130
 
 SYSTEM_PROMPT = """You are a precise job-resume matching engine. Score each job independently against the candidate profile and the rubric below. Use evidence from the job description; do not invent requirements or skills.
 
