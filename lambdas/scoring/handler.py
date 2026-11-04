@@ -11,9 +11,22 @@ from supabase import create_client
 
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_SERVICE_KEY = os.environ["SUPABASE_SERVICE_KEY"]
-OPENROUTER_API_KEY = os.environ["OPENROUTER_API_KEY"]
-OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"
-SCORING_MODEL = os.environ.get("OPENROUTER_MODEL", "qwen/qwen3-30b-a3b")
+# Both providers speak the OpenAI chat-completions format, so only the URL,
+# key and model name differ. "minimax" calls MiniMax directly on its own
+# subscription instead of spending OpenRouter credits.
+SCORING_PROVIDER = os.environ.get("SCORING_PROVIDER", "openrouter")
+if SCORING_PROVIDER == "minimax":
+    LLM_API_KEY = os.environ["MINIMAX_API_KEY"]
+    LLM_API_URL = "https://api.minimax.io/v1/chat/completions"
+    SCORING_MODEL = os.environ.get("MINIMAX_MODEL", "MiniMax-M3")
+else:
+    LLM_API_KEY = os.environ["OPENROUTER_API_KEY"]
+    LLM_API_URL = "https://openrouter.ai/api/v1/chat/completions"
+    SCORING_MODEL = os.environ.get("OPENROUTER_MODEL", "qwen/qwen3-30b-a3b")
+THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL)
+# MiniMax-M3 spends 60-90s reasoning over a batch of 5; a 90s ceiling cut off
+# every other call.
+LLM_TIMEOUT_SECONDS = 180
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 # 10 jobs per call produced enough output to hit the token ceiling and truncate
 # the JSON array; 5 halves the response size for the same work.
@@ -21,7 +34,9 @@ BATCH_SIZE = 5
 MATCH_THRESHOLD = 25
 # 5 jobs x (scores + skills + rationale + category), plus the reasoning tokens
 # this model emits before its answer, which are billed against the same ceiling.
-MAX_COMPLETION_TOKENS = 8000
+# MiniMax-M3 reasons for ~6-7K tokens before a ~1K answer, so 8000 truncated it
+# mid-<think> often enough to lose whole batches.
+MAX_COMPLETION_TOKENS = 16000
 # Safety valve: stop self-chaining after this many chained invocations even if
 # jobs remain, so a persistent failure can't re-bill the model API + Lambda forever.
 MAX_CHAIN_DEPTH = 30
@@ -251,11 +266,11 @@ def score_batch(jobs: list[dict]) -> list[dict]:
         ],
     }
 
-    with httpx.Client(timeout=90) as client:
+    with httpx.Client(timeout=LLM_TIMEOUT_SECONDS) as client:
         response = client.post(
-            OPENROUTER_API_URL,
+            LLM_API_URL,
             headers={
-                "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+                "Authorization": f"Bearer {LLM_API_KEY}",
                 "Content-Type": "application/json",
                 "HTTP-Referer": "https://github.com/hunainadhikari/JobHunter",
                 "X-Title": "JobHunter",
@@ -264,9 +279,9 @@ def score_batch(jobs: list[dict]) -> list[dict]:
         )
         if response.is_error:
             # A bare raise_for_status() drops the body, which is the only part
-            # of an OpenRouter 4xx that says *why* it was refused.
+            # of a provider 4xx that says *why* it was refused.
             print(
-                f"OpenRouter {response.status_code} on {SCORING_MODEL}: "
+                f"{SCORING_PROVIDER} {response.status_code} on {SCORING_MODEL}: "
                 f"{response.text[:800]}"
             )
         response.raise_for_status()
@@ -274,6 +289,8 @@ def score_batch(jobs: list[dict]) -> list[dict]:
     result = response.json()
     choice = result["choices"][0]
     text = choice["message"]["content"] or ""
+    # MiniMax-M3 inlines its reasoning as <think>...</think> ahead of the answer.
+    text = THINK_BLOCK.sub("", text)
     clean = text.strip().removeprefix("```json").removesuffix("```").strip()
 
     try:
@@ -343,7 +360,7 @@ MAX_RUNTIME_SECONDS = 14 * 60
 # clock between rounds of 100 jobs — a round takes 400-550s, so one starting at
 # 800s ran straight through the 900s wall. Checking between batches with this
 # much held back keeps the release and self-chain reachable.
-BATCH_TIME_RESERVE_SECONDS = 150
+BATCH_TIME_RESERVE_SECONDS = LLM_TIMEOUT_SECONDS + 30
 
 
 def claim_jobs(supabase, count: int = 100) -> list[dict]:
