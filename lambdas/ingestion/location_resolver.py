@@ -45,6 +45,7 @@ CANADA_TOKENS = {"ca", "can", "canada", "cad", "ca.", "canada."}
 FOREIGN_COUNTRY_TOKENS = {
     "us", "usa", "u.s.", "u.s.a.", "united states", "united states of america",
     "uk", "u.k.", "united kingdom", "england", "scotland", "wales", "ireland",
+    "gb", "great britain", "britain", "northern ireland",
     "au", "aus", "australia", "nz", "new zealand", "de", "germany", "deutschland",
     "fr", "france", "es", "spain", "it", "italy", "nl", "netherlands",
     "pl", "poland", "cz", "czechia", "czech republic", "at", "austria",
@@ -103,7 +104,25 @@ AMBIGUOUS_BARE_CITIES = {
     "kingston", "richmond", "chatham", "stratford", "woodstock", "peterborough",
     "sarnia", "delta", "surrey", "aurora", "milton", "newmarket", "essex",
     "bradford", "orange", "birmingham",
+    # Large enough in Canada to clear BARE_CITY_MIN_POPULATION, but usually
+    # Sydney AU, York UK, Durham NC and so on in ATS data.
+    "sydney", "york", "durham", "burlington", "belleville", "scarborough",
+    "whitby", "hull", "gloucester", "colchester", "guildford", "lakewood",
+    "newton", "woburn", "fleetwood", "dartmouth",
 }
+
+# A bare city name with no province or Canada marker is claimed only when the
+# Canadian place is at least this big. Below it, the name is almost always the
+# better-known place abroad: Houston BC (pop 3K), Paris ON, Oxford NS and
+# Belfast PE were absorbing jobs from Texas, France and the UK.
+BARE_CITY_MIN_POPULATION = 50_000
+# Small but distinctly Canadian, so exempt from the population floor. Hyphenated
+# names (Sainte-Julie, Port-Cartier) are Québécois and exempt as a class.
+CANADIAN_ONLY_BARE_CITIES = {"orangeville"}
+
+# "UK-Oxford", "IE-Belfast", "TX - Houston", "US-VA-Alexandria": a leading
+# uppercase country or state code. Uppercase only, so "In-Office" is not India.
+LEADING_CODE = re.compile(r"^\s*([A-Z]{2,3})\s*-")
 
 # Hand-maintained forms the gazetteer cannot know about.
 MANUAL_ALIASES: dict[str, list[tuple[str, str]]] = {
@@ -267,6 +286,10 @@ def _resolve_segment(segment: str, gazetteer: Gazetteer) -> tuple[str, list[Plac
     for token in folded:
         if token in FOREIGN_COUNTRY_TOKENS:
             return STATUS_FOREIGN, [], f"foreign country token '{token}'"
+    for part in parts:
+        code = LEADING_CODE.match(part)
+        if code and code.group(1).lower() in FOREIGN_COUNTRY_TOKENS:
+            return STATUS_FOREIGN, [], f"foreign country prefix '{code.group(1)}'"
 
     # Checked at word level too, so "Remote - Canada" and "Anywhere in Canada"
     # register even though they are a single comma part.
@@ -312,6 +335,11 @@ def _resolve_segment(segment: str, gazetteer: Gazetteer) -> tuple[str, list[Plac
             if candidate in AMBIGUOUS_BARE_CITIES and not has_canada_marker:
                 continue
             place = gazetteer.lookup(candidate, None)
+            if (place and place.population < BARE_CITY_MIN_POPULATION
+                    and not has_canada_marker
+                    and "-" not in place.name
+                    and candidate not in CANADIAN_ONLY_BARE_CITIES):
+                continue
             if place:
                 return STATUS_RESOLVED, [place], f"'{candidate}' (no province given)"
 

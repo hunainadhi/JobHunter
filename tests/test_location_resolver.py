@@ -202,3 +202,51 @@ def test_street_address_falls_back_to_its_city(gazetteer):
 ])
 def test_toronto_boroughs_resolve(raw, slug, gazetteer):
     assert slugs_of(raw, gazetteer) == [slug]
+
+
+# --- foreign cities that share a name with a Canadian place -------------------
+
+@pytest.mark.parametrize("raw", [
+    "Sydney",
+    "Sydney Or Melbourne",
+    "Singapore OR Sydney",
+    "Paris",
+    "Paris / Toulouse",
+    "Oxford",
+    "Belfast",
+    "Houston",
+    "Bath",
+    "York City (CCY)",
+])
+def test_bare_foreign_namesake_is_not_claimed_for_canada(raw, gazetteer):
+    assert not resolve(raw, gazetteer).is_canadian
+
+
+@pytest.mark.parametrize("raw", [
+    "Belfast, Northern Ireland, gb",
+    "Oxford, OXFORDSHIRE, gb",
+    "Lincoln, gb",
+    "UK-Oxford",
+    "IE-Belfast",
+    "TX - Houston",
+    "US-VA-Alexandria",
+    "UK-Surrey-Guildford",
+    "MA - Woburn",
+])
+def test_explicit_foreign_country_is_foreign(raw, gazetteer):
+    assert status_of(raw, gazetteer) == STATUS_FOREIGN
+
+
+@pytest.mark.parametrize("raw,slug", [
+    ("Sydney, NS", "sydney-ns"),
+    ("Paris, ON, CA", "paris-on"),
+    ("Paris, Canada", "paris-on"),
+    ("Regina", "regina-sk"),
+    ("Moncton", "moncton-nb"),
+    ("CA-ON-Toronto", "toronto-on"),
+    ("Orangeville", "orangeville-on"),
+    ("Sainte-Julie", "sainte-julie-qc"),
+    ("Port-Cartier", "port-cartier-qc"),
+])
+def test_canadian_namesakes_with_a_canadian_signal_still_resolve(raw, slug, gazetteer):
+    assert slugs_of(raw, gazetteer) == [slug]
