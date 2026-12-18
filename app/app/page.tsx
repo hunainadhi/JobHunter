@@ -5,7 +5,10 @@ import { HealthBanner } from "@/components/health-banner";
 
 export const dynamic = "force-dynamic";
 
-const SCORING_MODEL = process.env.OPENROUTER_MODEL ?? "qwen/qwen3-30b-a3b";
+// The model the scoring Lambda is writing scores with right now. Deliberately
+// not OPENROUTER_MODEL: that variable only names the OpenRouter fallback and
+// still says qwen while MiniMax does the scoring.
+const SCORING_MODEL = process.env.SCORING_MODEL ?? "MiniMax-M3";
 
 type JobRow = {
   id: string;
