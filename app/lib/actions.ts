@@ -3,7 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@supabase/supabase-js";
 import { getSupabaseWriteConfig } from "./supabase-config";
-import { decideApplication, ledgerRecord } from "./application-policy.mjs";
+import {
+  COUNTED_APPLICATION_STATUSES,
+  decideApplication,
+  isLockedApplication,
+  ledgerRecord,
+  startOfDay,
+} from "./application-policy.mjs";
 
 // Writes use a server-only Supabase secret key. The key is never sent to the browser.
 function getAdminClient() {
@@ -41,7 +47,18 @@ export async function queueJobForApplication(jobId: string) {
     .single();
   if (jobError || !job) throw new Error("Job could not be loaded for application.");
 
-  const [{ data: scoreRow }, { count: companyApplicationCount }, { count: applicationsToday }] = await Promise.all([
+  const { data: existing, error: existingError } = await supabase
+    .from("application_ledger")
+    .select("status, created_at, submitted_at")
+    .eq("job_id", jobId)
+    .maybeSingle();
+  if (existingError) throw new Error(`Could not read application ledger: ${existingError.message}`);
+  // Already applied to, or in progress: a fresh policy decision would wipe
+  // that status and its evidence.
+  if (existing && isLockedApplication(existing.status)) return;
+
+  const dayStart = startOfDay().toISOString();
+  const [scoreResult, companyResult, todayResult] = await Promise.all([
     supabase
       .from("scores")
       .select("score")
@@ -52,18 +69,36 @@ export async function queueJobForApplication(jobId: string) {
     supabase
       .from("application_ledger")
       .select("id", { count: "exact", head: true })
-      .eq("company_name", job.company_name),
+      .eq("company_name", job.company_name)
+      .in("status", COUNTED_APPLICATION_STATUSES),
+    // Nothing sets submitted_at until a submission worker exists, so a job
+    // queued today counts as one of today's applications too.
     supabase
       .from("application_ledger")
       .select("id", { count: "exact", head: true })
-      .gte("submitted_at", new Date(new Date().setHours(0, 0, 0, 0)).toISOString()),
+      .in("status", COUNTED_APPLICATION_STATUSES)
+      .or(`submitted_at.gte.${dayStart},created_at.gte.${dayStart}`),
   ]);
+  for (const { error } of [scoreResult, companyResult, todayResult]) {
+    if (error) throw new Error(`Could not evaluate application limits: ${error.message}`);
+  }
+  const scoreRow = scoreResult.data;
+
+  // Re-queueing a job must not count its own ledger row against itself.
+  const existingCounted = Boolean(existing && COUNTED_APPLICATION_STATUSES.includes(existing.status));
+  // Compare as instants: PostgREST returns "+00:00" offsets, toISOString "Z".
+  const sinceDayStart = (value: string | null | undefined) =>
+    Boolean(value) && new Date(value as string).getTime() >= Date.parse(dayStart);
+  const existingToday = existingCounted &&
+    (sinceDayStart(existing?.submitted_at) || sinceDayStart(existing?.created_at));
+  const companyApplicationCount = (companyResult.count ?? 0) - (existingCounted ? 1 : 0);
+  const applicationsToday = (todayResult.count ?? 0) - (existingToday ? 1 : 0);
 
   const policyDecision = decideApplication({
     score: scoreRow?.score ?? 0,
     title: job.title,
-    companyApplicationCount: companyApplicationCount ?? 0,
-    applicationsToday: applicationsToday ?? 0,
+    companyApplicationCount,
+    applicationsToday,
   });
   const record = ledgerRecord({ ...job, score: scoreRow?.score ?? 0 }, policyDecision);
 

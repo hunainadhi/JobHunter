@@ -5,6 +5,9 @@ import {
   salaryExpectation,
   selectCompanyApplications,
   ledgerRecord,
+  COUNTED_APPLICATION_STATUSES,
+  isLockedApplication,
+  startOfDay,
 } from "../lib/application-policy.mjs";
 
 const eligibleJob = {
@@ -113,4 +116,34 @@ test("creates an auditable ledger record from a policy decision", () => {
     policy_reasons: [],
     next_action: "Autonomous application pending",
   });
+});
+
+test("counts only live applications toward the company and daily limits", () => {
+  for (const status of ["ready_to_apply", "submitted", "confirmation_uncertain", "assessment_requested", "interviewing", "offer"]) {
+    assert.ok(COUNTED_APPLICATION_STATUSES.includes(status), status);
+  }
+  // A policy rejection or a deferral never became an application.
+  for (const status of ["rejected", "deferred", "blocked", "withdrawn", "discovered", "scored"]) {
+    assert.ok(!COUNTED_APPLICATION_STATUSES.includes(status), status);
+  }
+});
+
+test("never re-evaluates an application a human or worker has acted on", () => {
+  for (const status of ["submitted", "confirmation_uncertain", "interviewing", "offer", "withdrawn"]) {
+    assert.ok(isLockedApplication(status), status);
+  }
+  for (const status of ["ready_to_apply", "rejected", "deferred", "blocked", "assessment_requested", undefined]) {
+    assert.ok(!isLockedApplication(status), String(status));
+  }
+});
+
+test("starts the application day at midnight in Toronto, not UTC", () => {
+  // 02:00 UTC on Dec 19 is still Dec 18 (21:00 EST) in Toronto.
+  assert.equal(startOfDay(new Date("2026-12-19T02:00:00Z")).toISOString(), "2026-12-18T05:00:00.000Z");
+  // Midday in Toronto during daylight time (UTC-4).
+  assert.equal(startOfDay(new Date("2026-07-10T16:00:00Z")).toISOString(), "2026-07-10T04:00:00.000Z");
+  // The morning clocks spring forward, midnight was still EST (UTC-5).
+  assert.equal(startOfDay(new Date("2026-03-08T15:00:00Z")).toISOString(), "2026-03-08T05:00:00.000Z");
+  // The morning clocks fall back, midnight was still EDT (UTC-4).
+  assert.equal(startOfDay(new Date("2026-11-01T15:00:00Z")).toISOString(), "2026-11-01T04:00:00.000Z");
 });

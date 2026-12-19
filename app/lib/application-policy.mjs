@@ -85,6 +85,70 @@ export function selectCompanyApplications(jobs) {
     .slice(0, COMPANY_APPLICATION_LIMIT);
 }
 
+/**
+ * Ledger statuses that count toward the daily and per-company limits: jobs
+ * queued to apply, or applied to. A policy rejection, deferral or block never
+ * became an application, so counting it would defer good jobs for nothing.
+ */
+export const COUNTED_APPLICATION_STATUSES = [
+  "ready_to_apply",
+  "submitted",
+  "confirmation_uncertain",
+  "assessment_requested",
+  "interviewing",
+  "offer",
+];
+
+/**
+ * Statuses only a person or the submission worker sets, after acting on the
+ * application. Queueing the job again must not overwrite them with a fresh
+ * policy decision.
+ */
+const LOCKED_APPLICATION_STATUSES = new Set([
+  "submitted",
+  "confirmation_uncertain",
+  "interviewing",
+  "offer",
+  "withdrawn",
+]);
+
+export function isLockedApplication(status) {
+  return LOCKED_APPLICATION_STATUSES.has(status);
+}
+
+/** Wall-clock time in `timeZone` at instant `ms`, encoded as if it were UTC. */
+function wallClockMs(ms, timeZone) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    })
+      .formatToParts(new Date(ms))
+      .map((part) => [part.type, Number(part.value)])
+  );
+  return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+}
+
+/**
+ * Midnight at the start of `now`'s day in `timeZone`. The daily limit is about
+ * the candidate's day in Waterloo; the server runs in UTC, where "today"
+ * starts at 7 or 8 pm the previous evening.
+ */
+export function startOfDay(now = new Date(), timeZone = "America/Toronto") {
+  const local = new Date(wallClockMs(now.getTime(), timeZone));
+  const midnightAsUtc = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate());
+  // Offset at midnight itself, not at `now`: they differ on DST change days.
+  let instant = midnightAsUtc - (wallClockMs(midnightAsUtc, timeZone) - midnightAsUtc);
+  instant = midnightAsUtc - (wallClockMs(instant, timeZone) - instant);
+  return new Date(instant);
+}
+
 export const applicationPolicy = {
   autonomousScoreThreshold: AUTONOMOUS_SCORE_THRESHOLD,
   dailyApplicationLimit: DAILY_APPLICATION_LIMIT,
