@@ -23,7 +23,7 @@ const steps = [
     icon: RefreshCw,
     title: "Jobs come straight from the company",
     body:
-      "A scheduled pipeline crawls Greenhouse, Lever, Ashby, Workable, SmartRecruiters, and 8 more applicant-tracking platforms directly — no third-party job board, no stale syndication. New and updated postings are fetched every day.",
+      "A scheduled pipeline crawls Greenhouse, Lever, Ashby, Workable, SmartRecruiters, and 5 more applicant-tracking platforms directly, plus the YC and WeWorkRemotely boards — no syndication feeds, no stale reposts. New postings are picked up every day.",
   },
   {
     icon: Search,
