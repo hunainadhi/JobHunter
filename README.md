@@ -10,7 +10,7 @@ EventBridge 13:00 UTC daily                    EventBridge 15:00 UTC daily
         v                                                v
 ┌──────────────────┐   async   ┌──────────────────┐   ┌──────────────────┐
 │   Orchestrator   │──────────>│ Ingestion workers│   │  Scoring Lambda  │──┐ self-chains
-│     (Lambda)     │  ~570/day │  (Lambda, 40     │   │ MiniMax-M3 (or   │<─┘ until done
+│     (Lambda)     │  ~570/day │  (Lambda, 40     │   │ MiniMax-M4 (or   │<─┘ until done
 └──────────────────┘           │  companies each) │   │ OpenRouter)      │
                                └────────┬─────────┘   └────────┬─────────┘
                                         │ upsert jobs          │ scores + embeddings
@@ -51,7 +51,7 @@ EventBridge Mondays 12:00 UTC → Discovery Lambda → appends new companies to 
 | Layer | Technology |
 |---|---|
 | Scraping | Python 3.12, [jobhive](https://github.com/kalil0321/ats-scrapers) (pinned commit), httpx |
-| Scoring | MiniMax-M3 via the MiniMax API (default today), or any OpenRouter model |
+| Scoring | MiniMax-M4 via the MiniMax API (default since 2026-12-19; earlier scores are MiniMax-M3), or any OpenRouter model |
 | Embeddings | OpenAI `text-embedding-3-small`, 256 dimensions |
 | Compute | AWS Lambda (`ca-central-1`), EventBridge |
 | Database | Supabase PostgreSQL, pgvector, pg_cron |
@@ -165,7 +165,7 @@ cd app   && npm install && npm run dev   # http://localhost:3000
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | ✓ | ✓ | app also accepts `SUPABASE_PUBLISHABLE_KEY` |
 | `SUPABASE_SERVICE_KEY` | | ✓ | Server only. Also accepted as `SUPABASE_SECRET_KEY`. |
 | `OPENAI_API_KEY` | ✓ | | Embeds search terms; without it the board falls back to keyword search |
-| `SCORING_MODEL` | ✓ | ✓ | Model whose scores to prefer. Defaults to `MiniMax-M3`. |
+| `SCORING_MODEL` | ✓ | ✓ | Model whose scores to prefer. Defaults to `MiniMax-M4`. |
 | `SYNC_SECRET`, `LAMBDA_FUNCTION_URL` | | ✓ | Only for `/api/trigger-sync` (see known limitations) |
 
 ## How scoring works
@@ -190,7 +190,7 @@ Each batch of 5 jobs (title, company, location, first 6,000 characters of the de
 
 Rubric: **role type fit** /35, **seniority fit** /30, **tech stack overlap** /20, **opportunity quality** /15 (stored in `keyword_score`). The model deducts 30 for US-only roles. The Lambda then applies a deterministic experience adjustment from `min_years_experience`: +6 for 0–1 years, +4 for 2, 0 for 3, −10 for 4, −20 for 5, −28 for 6, −35 for 7+. The final score is clamped to 0–100.
 
-Jobs scoring 25 or more are `matched`. The admin dashboard shows only scores above 60, posted in the last 2 months, excluding internship/co-op titles and blacklisted companies. MiniMax-M3 returns its reasoning in `<think>` blocks, which are stripped; a truncated response still saves the jobs that came back complete.
+Jobs scoring 25 or more are `matched`. The admin dashboard shows only scores above 60, posted in the last 2 months, excluding internship/co-op titles and blacklisted companies. MiniMax models return their reasoning in `<think>` blocks, which are stripped; a truncated response still saves the jobs that came back complete.
 
 To use your own profile, edit `SYSTEM_PROMPT` in `lambdas/scoring/handler.py` and redeploy scoring.
 

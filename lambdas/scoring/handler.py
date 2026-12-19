@@ -18,14 +18,14 @@ SCORING_PROVIDER = os.environ.get("SCORING_PROVIDER", "openrouter")
 if SCORING_PROVIDER == "minimax":
     LLM_API_KEY = os.environ["MINIMAX_API_KEY"]
     LLM_API_URL = "https://api.minimax.io/v1/chat/completions"
-    SCORING_MODEL = os.environ.get("MINIMAX_MODEL", "MiniMax-M3")
+    SCORING_MODEL = os.environ.get("MINIMAX_MODEL", "MiniMax-M4")
 else:
     LLM_API_KEY = os.environ["OPENROUTER_API_KEY"]
     LLM_API_URL = "https://openrouter.ai/api/v1/chat/completions"
     SCORING_MODEL = os.environ.get("OPENROUTER_MODEL", "qwen/qwen3-30b-a3b")
 THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL)
 # MiniMax-M3 spends 60-90s reasoning over a batch of 5; a 90s ceiling cut off
-# every other call.
+# every other call. MiniMax-M4 took 67-106s per batch in testing (2026-12-19).
 LLM_TIMEOUT_SECONDS = 180
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 # 10 jobs per call produced enough output to hit the token ceiling and truncate
@@ -291,7 +291,7 @@ def score_batch(jobs: list[dict]) -> list[dict]:
     result = response.json()
     choice = result["choices"][0]
     text = choice["message"]["content"] or ""
-    # MiniMax-M3 inlines its reasoning as <think>...</think> ahead of the answer.
+    # MiniMax-M3/M4 inline their reasoning as <think>...</think> ahead of the answer.
     text = THINK_BLOCK.sub("", text)
     clean = text.strip().removeprefix("```json").removesuffix("```").strip()
 

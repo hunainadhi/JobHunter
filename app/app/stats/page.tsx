@@ -12,7 +12,7 @@ type ScoreRow = {
 // The model the scoring Lambda is writing scores with right now. Deliberately
 // not OPENROUTER_MODEL: that variable only names the OpenRouter fallback and
 // still says qwen while MiniMax does the scoring.
-const SCORING_MODEL = process.env.SCORING_MODEL ?? "MiniMax-M3";
+const SCORING_MODEL = process.env.SCORING_MODEL ?? "MiniMax-M4";
 
 function formatDuration(start: string, end: string): string {
   const ms = new Date(end).getTime() - new Date(start).getTime();
