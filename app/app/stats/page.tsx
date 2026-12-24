@@ -12,7 +12,7 @@ type ScoreRow = {
 // The model the scoring Lambda is writing scores with right now. Deliberately
 // not OPENROUTER_MODEL: that variable only names the OpenRouter fallback and
 // still says qwen while MiniMax does the scoring.
-const SCORING_MODEL = process.env.SCORING_MODEL ?? "MiniMax-M4";
+const SCORING_MODEL = process.env.SCORING_MODEL ?? "MiniMax-M3";
 
 function formatDuration(start: string, end: string): string {
   const ms = new Date(end).getTime() - new Date(start).getTime();
@@ -88,7 +88,10 @@ export default async function StatsPage() {
   });
 
   // Scoring stats
-  const modelScores = allScores.filter((s) => s.model === SCORING_MODEL);
+  // Every LLM score counts, not just the active model's: M4 scored
+  // 2026-12-19 to 12-23 and those jobs cannot be rescored.
+  const LLM_MODELS = new Set([SCORING_MODEL, "MiniMax-M3", "MiniMax-M4"]);
+  const modelScores = allScores.filter((s) => LLM_MODELS.has(s.model));
   const keywordFiltered = allScores.filter((s) => s.model === "keyword-filter");
   const avgScore =
     modelScores.length > 0

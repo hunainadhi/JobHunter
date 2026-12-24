@@ -6,7 +6,7 @@ const PAGE_SIZE = 30;
 // The model the scoring Lambda is writing scores with right now. Deliberately
 // not OPENROUTER_MODEL: that variable only names the OpenRouter fallback and
 // still says qwen while MiniMax does the scoring.
-const SCORING_MODEL = process.env.SCORING_MODEL ?? "MiniMax-M4";
+const SCORING_MODEL = process.env.SCORING_MODEL ?? "MiniMax-M3";
 
 async function withRetry<T>(fn: () => Promise<T>, retries = 1, delayMs = 1500): Promise<T> {
   for (let attempt = 0; attempt <= retries; attempt++) {

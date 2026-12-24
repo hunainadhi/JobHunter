@@ -10,7 +10,7 @@ EventBridge 13:00 UTC daily                    EventBridge 15:00 UTC daily
         v                                                v
 ┌──────────────────┐   async   ┌──────────────────┐   ┌──────────────────┐
 │   Orchestrator   │──────────>│ Ingestion workers│   │  Scoring Lambda  │──┐ self-chains
-│     (Lambda)     │  ~570/day │  (Lambda, 40     │   │ MiniMax-M4 (or   │<─┘ until done
+│     (Lambda)     │  ~570/day │  (Lambda, 40     │   │ MiniMax-M3 (or   │<─┘ until done
 └──────────────────┘           │  companies each) │   │ OpenRouter)      │
                                └────────┬─────────┘   └────────┬─────────┘
                                         │ upsert jobs          │ scores + embeddings
@@ -51,7 +51,7 @@ EventBridge Mondays 12:00 UTC → Discovery Lambda → appends new companies to 
 | Layer | Technology |
 |---|---|
 | Scraping | Python 3.12, [jobhive](https://github.com/kalil0321/ats-scrapers) (pinned commit), httpx |
-| Scoring | MiniMax-M4 via the MiniMax API (default since 2026-12-19; earlier scores are MiniMax-M3), or any OpenRouter model |
+| Scoring | MiniMax-M3 via the MiniMax API, or any OpenRouter model. M4 scored 2026-12-19 to 12-23 and was dropped: it used up the MiniMax Token Plan about an hour into each daily run |
 | Embeddings | OpenAI `text-embedding-3-small`, 256 dimensions |
 | Compute | AWS Lambda (`ca-central-1`), EventBridge |
 | Database | Supabase PostgreSQL, pgvector, pg_cron |
@@ -165,7 +165,7 @@ cd app   && npm install && npm run dev   # http://localhost:3000
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | ✓ | ✓ | app also accepts `SUPABASE_PUBLISHABLE_KEY` |
 | `SUPABASE_SERVICE_KEY` | | ✓ | Server only. Also accepted as `SUPABASE_SECRET_KEY`. |
 | `OPENAI_API_KEY` | ✓ | | Embeds search terms; without it the board falls back to keyword search |
-| `SCORING_MODEL` | ✓ | ✓ | Model whose scores to prefer. Defaults to `MiniMax-M4`. |
+| `SCORING_MODEL` | ✓ | ✓ | Model whose scores to prefer. Defaults to `MiniMax-M3`. |
 | `SYNC_SECRET`, `LAMBDA_FUNCTION_URL` | | ✓ | Only for `/api/trigger-sync` (see known limitations) |
 
 ## How scoring works

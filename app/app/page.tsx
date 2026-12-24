@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 // The model the scoring Lambda is writing scores with right now. Deliberately
 // not OPENROUTER_MODEL: that variable only names the OpenRouter fallback and
 // still says qwen while MiniMax does the scoring.
-const SCORING_MODEL = process.env.SCORING_MODEL ?? "MiniMax-M4";
+const SCORING_MODEL = process.env.SCORING_MODEL ?? "MiniMax-M3";
 
 type JobRow = {
   id: string;
@@ -44,7 +44,7 @@ export default async function Home() {
     (blacklist || []).map((b) => b.company_name.toLowerCase())
   );
 
-  const scoreFields = "score, matched_skills, rationale, job_id, jobs!inner(id, title, company_name, location, source_url, first_seen_at, posted_at, ats_platform, ats_token)";
+  const scoreFields = "model, score, matched_skills, rationale, job_id, jobs!inner(id, title, company_name, location, source_url, first_seen_at, posted_at, ats_platform, ats_token)";
 
   const allScoreRows: ScoreRow[] = [];
   const PAGE_SIZE = 1000;
@@ -52,7 +52,7 @@ export default async function Home() {
     const { data } = await supabase
       .from("scores")
       .select(scoreFields)
-      // MiniMax-M3 scored everything before 2026-12-19; keep those matches visible.
+      // MiniMax-M4 scored 2026-12-19 to 12-23 and M3 everything else; keep both visible.
       .in("model", [...new Set([SCORING_MODEL, "MiniMax-M4", "MiniMax-M3"])])
       .gt("score", 60)
       .range(offset, offset + PAGE_SIZE - 1);

@@ -18,7 +18,7 @@ SCORING_PROVIDER = os.environ.get("SCORING_PROVIDER", "openrouter")
 if SCORING_PROVIDER == "minimax":
     LLM_API_KEY = os.environ["MINIMAX_API_KEY"]
     LLM_API_URL = "https://api.minimax.io/v1/chat/completions"
-    SCORING_MODEL = os.environ.get("MINIMAX_MODEL", "MiniMax-M4")
+    SCORING_MODEL = os.environ.get("MINIMAX_MODEL", "MiniMax-M3")
 else:
     LLM_API_KEY = os.environ["OPENROUTER_API_KEY"]
     LLM_API_URL = "https://openrouter.ai/api/v1/chat/completions"
