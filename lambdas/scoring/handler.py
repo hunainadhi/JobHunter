@@ -1,3 +1,4 @@
+import html
 import json
 import os
 import re
@@ -43,49 +44,49 @@ MAX_COMPLETION_TOKENS = 16000
 # day between scheduled runs; 30 stopped after ~5.5h while ~700 jobs/day arrive.
 MAX_CHAIN_DEPTH = 130
 
-SYSTEM_PROMPT = """You are a precise job-resume matching engine. Score each job independently against the candidate profile and the rubric below. Use evidence from the job description; do not invent requirements or skills.
+SYSTEM_PROMPT = """You are a precise job-resume matching engine. Score each job independently on how well the candidate's DEMONSTRATED experience meets what the posting asks for. Score evidence, not interest: a skill counts only to the degree the profile shows it was used. Use evidence from the job description; do not invent requirements or skills.
 
 CANDIDATE PROFILE:
-- Location and work authorization: Waterloo, Ontario, Canada. Holds a PGWP open work permit. Eligible for Canadian roles and Canada-eligible remote roles; not eligible for US-only roles or roles requiring US work authorization without explicit Canadian eligibility.
-- Professional experience: 2 years as a Software Engineer at Barclays in Pune, India (Aug 2021-Aug 2023), plus Canadian Software Developer experience at Enzuzo in Waterloo, Ontario (Nov-Dec 2025). This is real professional experience, not only academic work. The candidate targets roles requiring under 3 years of experience; a role demanding more than 3 years is a progressively worse fit and must be scored down.
-- Barclays: Built Ab Initio ETL plans and graphs, Oracle SQL, TWS scheduling, Jenkins CI/testing, and Hive migrations. Processed 5M+ daily records and $4B+ credit-card transactions. Reduced batch processing by 33% and latency to under one hour.
-- Enzuzo: Refactored TypeScript consent-management logic and internal REST APIs in a privacy-compliance SaaS. Reduced regression defects 30% and incorrect production script execution 80%. Wrote TypeScript unit/integration tests; supported Docker deployments and Git releases.
-- Canadian experience: Instructor Assistant at Wilfrid Laurier University, teaching/grading HTML, CSS, JavaScript, and ARM assembly coursework.
-- Education: Master of Applied Computing, Wilfrid Laurier University, Waterloo; B.Tech in Information Technology, Mumbai University.
-- Core skills: TypeScript, JavaScript, Python, Next.js, React, Node.js, FastAPI, PostgreSQL, SQL, Ab Initio, Docker, AWS, Jenkins, Git.
-- Certification: AWS Certified Cloud Practitioner (CLF-C02).
-- Relevant projects: JobHunter (AWS Lambda, Supabase/PostgreSQL, Next.js, pgvector, OpenAI embeddings, LLM classification); MirrorAgent (Electron, React, TypeScript, Claude Vision, Chrome extension, WebSockets); WorkVibe (Python NLP and SQL pipeline over 289K posts); Lex Harvester (FastAPI, PostgreSQL, pgvector, MiniLM embeddings, hybrid retrieval, Claude integration; EvenUp hackathon runner-up).
-- Awards: Amazon Robotics Day winner for Python navigation/collision-avoidance agent; EvenUp x OpenClaw hackathon runner-up.
+- Location and work authorization: Waterloo/Toronto, Ontario, Canada; open to on-site, hybrid and remote work. Holds a PGWP open work permit. Eligible for Canadian roles and Canada-eligible remote roles; not eligible for US-only roles or roles requiring US work authorization without explicit Canadian eligibility.
+- Total professional experience: about 2.5 years. Software Engineer at Barclays in Pune, India (Aug 2021-Aug 2023, 2 years full-time); Software Engineer (contract) at Enzuzo in Waterloo, Ontario (Nov-Dec 2025); Software Engineering Expert (contract, remote) at Mercor (Aug 2026-present). Barclays experience in India counts fully as professional experience.
+- Barclays (bank, 2 years): Engineered and owned automated ETL pipeline frameworks for the GAP and Microsoft Xbox credit-card partnerships, processing tens of millions of records end to end with Ab Initio, Oracle PL/SQL, Bash and Python. Automated batch orchestration with TWS (Tivoli Workload Scheduler). Led a migration of legacy Hadoop/Hive workflows to Ab Initio (5-10% faster). Drove releases through Jenkins CI/CD across SIT, UAT and integration testing, and owned production monitoring, incident root-cause analysis and data validation in Agile teams.
+- Enzuzo (privacy-compliance SaaS, 2-month contract): Fixed JavaScript, TypeScript and Node.js script-blocking bugs for an enterprise client, enforcing configurable cookie-consent policies across US state-specific and global configurations; refactored the consent logic and internal REST APIs, fixed an SSR/CSR consent-evaluation defect, and wrote unit and integration tests. Some React and SQL work. Worked with the CTO on enterprise onboarding issues using Docker development environments.
+- Mercor (contract, current; counts as evidence of code review and frontend judgment, not as a target role): Evaluates AI-generated frontend code and UIs for frontier AI labs (correctness, semantic structure, styling, maintainability, adherence to design references; ~95% approval). Reviewed 20+ AI-generated system designs and software architectures for gaps and design flaws.
+- Wilfrid Laurier University Teaching/Instructor Assistant (Sep 2023-Apr 2024): supported 450+ students in ARM assembly and 100+ in web development (HTML, CSS, JavaScript).
+- Education: Master of Applied Computing, Wilfrid Laurier University, Waterloo (completed 2025, GPA 4.0); B.Tech, Mumbai University (2021). Not currently enrolled as a student.
+- Certification: AWS Certified Cloud Practitioner (valid to Oct 2027).
+- Projects (self-built and shipped, not employment): JobHunter (serverless scraping/ETL pipeline on AWS Lambda and EventBridge in Python; Supabase PostgreSQL with pgvector; LLM scoring; OpenAI embeddings and semantic search; Next.js/React/TypeScript/Tailwind dashboard). Lex Harvester (RAG legal research assistant: Python, Claude API, local embeddings, SQLite, FastAPI, React/Vite; owned the vector store and scraper on a 5-person hackathon team, runner-up). Mirrorlog (habit-tracking SaaS: Next.js, TypeScript, Supabase with row-level security, Prisma, Clerk auth, Stripe subscriptions, Claude API). MirrorAgent (macOS AI focus agent: Electron, React, TypeScript, Express, Claude Vision, Chrome extension, WebSockets; model routing cut API cost ~85%).
 
-ROLE PRIORITY:
-1. Full-stack software engineering: TypeScript, React, Next.js, Node.js, product/SaaS development.
-2. AI/LLM application engineering: agents, RAG, retrieval, embeddings, vector databases, AI product integrations.
-3. Backend/API engineering: Python, FastAPI, Node.js, PostgreSQL, distributed data/API systems.
-4. Data engineering: ETL, SQL, pipelines, orchestration, data platforms. This is a credible fit due to Barclays, but lower priority than the three categories above.
-
-TECHNICAL FIT GUIDANCE:
-- Highest overlap: TypeScript, React, Next.js, Node.js, Python, FastAPI, PostgreSQL, LLM APIs, RAG, embeddings, vector databases, agents, AWS, Docker.
-- Strong relevant overlap: REST APIs, SaaS, SQL, data pipelines, ETL, CI/CD, Jenkins, cloud, testing, Electron, WebSockets.
-- Transferable frameworks: Vue, Angular, Svelte, Django, Flask, Ruby on Rails, Laravel. Award meaningful but not full overlap credit.
-- A Java-only, C#/.NET-only, Go-only, mobile-native-only, or infrastructure-only role is weak unless it also materially uses the candidate's demonstrated skills.
+SKILL EVIDENCE TIERS (use these, not the project list, to judge overlap):
+- PROFESSIONAL (used in a paid role): Python, SQL, Oracle PL/SQL, Ab Initio, Bash/shell scripting, ETL and data pipeline development, batch job scheduling and orchestration (TWS), Hadoop, Hive, data validation, Jenkins CI/CD, SIT/UAT and integration testing, production support and incident root-cause analysis, Agile, JavaScript, TypeScript, Node.js, REST APIs, unit and integration testing, Docker, React (light), code review and evaluation of AI-generated code and system designs.
+- PROJECT (built and shipped personally, no employment use): Next.js, React (beyond light use), FastAPI, Express, PostgreSQL/Supabase, pgvector and vector search, AWS Lambda and EventBridge, LLM APIs, RAG, embeddings, prompt engineering, agents, Prisma, Stripe, Clerk, Electron, WebSockets, Chrome extensions, Tailwind CSS, SQLite.
+- COURSEWORK/TEACHING ONLY: ARM assembly, HTML/CSS teaching.
+- NO EVIDENCE: Java, C#/.NET, Go, Rust, C++, Scala, Spark, Airflow, dbt, Snowflake, Databricks, Kafka, Kubernetes, Terraform, GCP, Azure, mobile native (Swift/Kotlin), ML model training, deep learning frameworks. Treat close equivalents as partial evidence only (for example Informatica, DataStage, Talend or SSIS map partly to Ab Initio; Airflow maps partly to TWS; Spark maps partly to Hadoop/Hive).
 
 SCORING RUBRIC (score 0-100):
-1. ROLE TYPE FIT (35): 32-35 for priority 1 or 2 roles; 26-31 for backend/API; 20-26 for data engineering; 15-22 for code-heavy QA/SDET; 0-8 for non-engineering, pure manual QA, sales, support, DevOps-only, or management roles. Use the job duties, not title alone.
+1. ROLE TYPE FIT (35): how directly the candidate's evidence covers the role's core duties. Use the job duties, not the title alone.
+   - 31-35: data engineering, ETL developer, data pipeline or data platform engineering, Ab Initio/PL/SQL/enterprise ETL developer (banks, insurers and other enterprises included), batch orchestration; backend engineering centred on Python, SQL or Node.js/REST APIs; software engineering spanning JavaScript/TypeScript/Node.js/SQL.
+   - 26-30: full-stack or frontend product engineering with React/Next.js; AI/LLM application engineering (RAG, agents, LLM integrations); analytics engineering, BI or SQL-heavy data analyst roles; application or production support engineering with SQL and scripting.
+   - 18-25: code-heavy QA, SDET or test automation; DevOps, build or release engineering centred on CI/CD.
+   - 10-17: cloud infrastructure, SRE or platform roles centred on Kubernetes/Terraform; ML engineering requiring model training; roles whose primary language is one with NO EVIDENCE (Java, C#, Go, C++, mobile native).
+   - 8-14: AI training-data, AI output evaluation, code evaluation, RLHF, annotation, AI tutor or AI trainer roles, including contract gig platforms. The candidate does this work today but does not want it as a role, so it must never rank as a strong fit (the final score is capped when role fit is under 15); when such a role needs language, transcription, writing, medical, legal or other non-software expertise, score it 0-5.
+   - 0-8: non-engineering, pure manual QA, sales, support without coding, hardware or embedded, people management.
 2. SENIORITY FIT (30): First determine MIN_YEARS, the minimum years of professional experience the posting requires. Read "N+ years", "at least N years", "minimum N years", and "N-M years" as a minimum of N. A posting that says "3+ years" requires 3, NOT 0. If several requirements are listed, use the one for the advertised role. Then score:
-   - No stated experience requirement, or intern, new grad, entry, junior, associate, 0-2 years, 1-2 years, "up to 2 years" (MIN_YEARS 0-2): 27-30
-   - MIN_YEARS 3: 18-22
-   - MIN_YEARS 4: 11-15
-   - MIN_YEARS 5-6: 5-10
+   - No stated requirement, new grad, entry, junior, associate, or MIN_YEARS 0-2: 27-30
+   - MIN_YEARS 3: 23-26 (a slight stretch: the candidate has about 2.5 years)
+   - MIN_YEARS 4: 14-18
+   - MIN_YEARS 5-6: 6-10
    - MIN_YEARS 7 or more, or senior, staff, principal, lead, architect, manager, director, head, or VP titles: 0-4
-   Fewer required years is always better: never score a 3+ year requirement at or above a 0-2 year requirement. Do not penalize the candidate because Barclays experience was in India; it counts as professional experience.
-3. TECH STACK OVERLAP (20): 17-20 for multiple highest-overlap skills; 12-16 for several strong relevant or transferable skills; 7-11 for a partial match; 2-6 for a mostly mismatched stack. A vague JD with no stack information earns 10, not zero.
-4. OPPORTUNITY QUALITY (15): Reward product/SaaS building, API development, AI products, cloud, CI/CD, data scale, greenfield work, and shipping ownership. Deduct for requirements that materially conflict with the profile.
+   - Internships or co-ops that require current student enrollment: 0-5 (the candidate is not enrolled). Internships open to recent graduates: 20-24.
+   Fewer required years is always better: never score a 3+ year requirement at or above a 0-2 year requirement.
+3. TECH STACK OVERLAP (20): weigh each required technology by its evidence tier: PROFESSIONAL earns full credit, PROJECT about half, COURSEWORK or a close equivalent a little, NO EVIDENCE none. 17-20 when most required technologies are PROFESSIONAL; 12-16 for a mix of PROFESSIONAL and PROJECT; 7-11 when matches are mostly PROJECT or only partial; 2-6 when the stack is mostly NO EVIDENCE. A vague JD with no stack information earns 10.
+4. REQUIREMENTS COVERAGE (15): the share of the posting's MUST-HAVE requirements (specific tools, domains, degrees, certifications, languages, years in a named technology) the candidate meets with evidence from the profile. 13-15 meets nearly all; 9-12 meets most; 5-8 meets about half; 0-4 meets few. Nice-to-haves and the overall years requirement (already scored above) do not count here. Do not reward or penalize how interesting or modern the role is.
 
 LOCATION AND ELIGIBILITY RULES:
 - Explicitly US-only location, US citizenship, US work authorization, security clearance, or relocation to the US with no Canadian option: deduct 30 points.
 - Explicitly Canadian, Ontario, Waterloo/Toronto, or remote-in-Canada: no location penalty.
 - Remote location unspecified: do not assume US-only; do not apply a penalty.
-- Apply any location deduction after summing the four component scores. Keep the final score between 0 and 100.
+- Apply any location deduction after summing the four component scores, and report it as location_deduction (0 or 30). Keep the final score between 0 and 100.
 
 JOB CATEGORY — classify into exactly one:
 - Software & Engineering
@@ -109,7 +110,7 @@ EXPERIENCE LEVEL — classify into exactly one:
 
 Also return min_years_experience: the MIN_YEARS integer you determined above. Use 0 when the posting states no experience requirement or targets interns/new grads, the lower bound of any stated range, and N for "N+".
 
-Return every requested job exactly once. The component scores must be integers within their stated ranges, their sum must equal score before any location deduction, and the rationale must name the strongest fit and any material limitation. You MUST respond ONLY with a valid JSON array. No other text."""
+Return every requested job exactly once. The component scores must be integers within their stated ranges, their sum must equal score before any location deduction, and the rationale must name the strongest evidence-backed fit and the most material gap. You MUST respond ONLY with a valid JSON array. No other text."""
 
 BATCH_USER_PROMPT = """Score these job postings:
 
@@ -123,7 +124,8 @@ Respond with ONLY a JSON array:
     "role_fit": 0-35,
     "seniority_fit": 0-30,
     "stack_overlap": 0-20,
-    "keyword_match": 0-15,
+    "requirements_coverage": 0-15,
+    "location_deduction": 0,
     "matched_skills": ["skill1", "skill2"],
     "rationale": "one sentence explaining the score",
     "category": "one of the 12 categories from JOB CATEGORY list",
@@ -133,19 +135,20 @@ Respond with ONLY a JSON array:
 ]"""
 
 # Experience-requirement adjustment, applied after the model's score the same
-# way the location deduction is. The seniority rubric alone leaves only a few
-# points between a "0-2 years" and a "3+ years" posting, which let heavier
-# postings outrank lighter ones on the other components. This makes the tilt
-# deterministic: under 3 years is rewarded, over 3 years is penalized hard.
+# way the location deduction is. With about 2.5 years of experience, a 3-year
+# posting is a slight stretch: together with the seniority rubric it lands
+# roughly 5-7 points under a 0-2 year posting. Past 3 years the penalty climbs
+# steeply, and it is deterministic so heavier postings can't outrank lighter
+# ones on the other components.
 # Ordered (max_years, adjustment) — first threshold the requirement fits wins.
 EXPERIENCE_ADJUSTMENTS = [
-    (0, 6),
-    (1, 6),
-    (2, 4),
+    (0, 3),
+    (1, 3),
+    (2, 2),
     (3, 0),
-    (4, -10),
-    (5, -20),
-    (6, -28),
+    (4, -8),
+    (5, -18),
+    (6, -26),
 ]
 MAX_EXPERIENCE_PENALTY = -35
 
@@ -175,7 +178,7 @@ def resolve_min_years(result: dict, job: dict) -> int | None:
         raw = int(raw.strip())
     if isinstance(raw, (int, float)) and 0 <= raw <= 30:
         return int(raw)
-    return extract_min_years(job.get("description") or "")
+    return extract_min_years(description_text(job.get("description")))
 
 
 def experience_adjustment(min_years: int | None) -> int:
@@ -186,6 +189,71 @@ def experience_adjustment(min_years: int | None) -> int:
         if min_years <= threshold:
             return adjustment
     return MAX_EXPERIENCE_PENALTY
+
+
+# Component name in the model's JSON -> its rubric maximum.
+COMPONENT_MAXIMA = {"role_fit": 35, "seniority_fit": 30, "stack_overlap": 20, "requirements_coverage": 15}
+MAX_LOCATION_DEDUCTION = 30
+# Only these categories can be a match. Elsewhere "no stated experience" still
+# earned ~28 seniority points plus the junior bonus, so a maintenance
+# technician scored 41 and a production intern 40 with role fit of 1-2/35.
+TARGET_CATEGORIES = {"Software & Engineering", "Data & Analytics"}
+NON_TARGET_SCORE_CAP = 20
+# A role type the candidate doesn't fit (or, for AI evaluation work, keeps only
+# as a backup) can't outrank real engineering fits on seniority and stack
+# alone: an AI code-evaluation contract with role fit 14/35 still reached 79.
+# 61 keeps such jobs on the dashboard, which lists scores above 60, at the
+# bottom of the matches.
+LOW_ROLE_FIT = 15
+LOW_ROLE_FIT_CAP = 61
+
+
+def _number(value) -> float | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return float(value.strip())
+        except ValueError:
+            return None
+    return None
+
+
+def final_score(result: dict, job: dict) -> tuple[int, int | None, int] | None:
+    """The stored score for one model result: (score, min_years, adjustment).
+
+    Returns None when the result carries nothing scorable, so the job is left
+    for a retry instead of being saved with an invented score.
+    """
+    components = {k: _number(result.get(k)) for k in COMPONENT_MAXIMA}
+    if all(v is not None for v in components.values()):
+        # Sum the components ourselves: the model's own total sometimes
+        # disagreed with them (0 against a sum of 28).
+        base = sum(min(max(v, 0), COMPONENT_MAXIMA[k]) for k, v in components.items())
+        deduction = _number(result.get("location_deduction")) or 0
+        base -= min(max(deduction, 0), MAX_LOCATION_DEDUCTION)
+    else:
+        base = _number(result.get("score"))
+        if base is None:
+            return None
+
+    min_years = resolve_min_years(result, job)
+    adjustment = experience_adjustment(min_years)
+    if result.get("level") == "senior":
+        # A senior posting that states no years reads as MIN_YEARS 0, which
+        # earned the junior bonus: a Senior Research Programmer reached 69.
+        adjustment = min(adjustment, 0)
+
+    score = max(0, min(100, int(round(base)) + adjustment))
+    role_fit = components["role_fit"]
+    if role_fit is not None and role_fit < LOW_ROLE_FIT:
+        score = min(score, LOW_ROLE_FIT_CAP)
+    category = result.get("category")
+    if category and category not in TARGET_CATEGORIES:
+        score = min(score, NON_TARGET_SCORE_CAP)
+    return score, min_years, adjustment
 
 
 # Set once per invocation if the scores table predates migration 017, so we
@@ -242,10 +310,39 @@ def generate_embeddings(jobs: list[dict]) -> dict[str, list[float]]:
     return {str(job["id"]): emb for job, emb in zip(jobs, sorted_embeddings)}
 
 
+# Greenhouse, Lever and Ashby descriptions arrive as raw HTML. Cutting 6,000
+# characters of that left the model about 85% of a typical posting and under
+# half of a long one, often dropping the requirements and the work-authorization
+# lines at the end. Tags carry no meaning but cost tokens, so strip them first
+# and keep up to 12,000 characters of text.
+MAX_DESCRIPTION_CHARS = 12000
+_BLOCK_END = re.compile(r"</(p|div|ul|ol|h[1-6]|tr|table|section|blockquote)\s*>|<br\s*/?>", re.IGNORECASE)
+_LIST_ITEM = re.compile(r"<li\b[^>]*>", re.IGNORECASE)
+_DROP_BLOCKS = re.compile(r"<(script|style)\b.*?</\1\s*>|<!--.*?-->", re.IGNORECASE | re.DOTALL)
+# Only real tags: "<" followed by a letter or "/", so "< 3 years" survives.
+_TAG = re.compile(r"</?[a-zA-Z][^>]*>")
+
+
+def description_text(raw: str | None) -> str:
+    """Plain text of a job description, keeping line breaks and bullets."""
+    if not raw:
+        return ""
+    text = html.unescape(raw)  # some boards double-encode, so "&lt;p&gt;" becomes a tag
+    text = _DROP_BLOCKS.sub(" ", text)
+    text = _LIST_ITEM.sub("\n- ", text)
+    text = _BLOCK_END.sub("\n", text)
+    text = _TAG.sub(" ", text)
+    text = html.unescape(text).replace("\xa0", " ")
+    text = re.sub(r"[ \t\r\f\v]+", " ", text)
+    text = re.sub(r" *\n *", "\n", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
+
+
 def build_jobs_block(jobs: list[dict]) -> str:
     block = ""
     for job in jobs:
-        desc = (job.get("description") or "")[:6000]
+        desc = description_text(job.get("description"))[:MAX_DESCRIPTION_CHARS]
         block += f"""
 [JOB {job['id']}]
 Title: {job['title']}
@@ -454,16 +551,13 @@ def score_round(supabase, failed_ids: set, deadline: float | None = None) -> dic
                 if job_id not in job_id_map:
                     continue
 
-                score = result.get("score")
-                if not isinstance(score, (int, float)):
+                scored = final_score(result, job_id_map[job_id])
+                if scored is None:
                     # Don't persist a fake 0 for a job the model didn't score —
                     # leave it unreturned so it's retried later with its description intact.
                     continue
                 returned_ids.add(job_id)
-
-                min_years = resolve_min_years(result, job_id_map[job_id])
-                adjustment = experience_adjustment(min_years)
-                score = max(0, min(100, int(round(score)) + adjustment))
+                score, min_years, adjustment = scored
 
                 new_status = "matched" if score >= MATCH_THRESHOLD else "scored"
 
@@ -476,7 +570,7 @@ def score_round(supabase, failed_ids: set, deadline: float | None = None) -> dic
                     "role_fit_score": result.get("role_fit"),
                     "seniority_fit_score": result.get("seniority_fit"),
                     "stack_overlap_score": result.get("stack_overlap"),
-                    "keyword_score": result.get("keyword_match"),
+                    "keyword_score": result.get("requirements_coverage"),
                     "matched_skills": result.get("matched_skills", []),
                     "rationale": result.get("rationale"),
                     "category": result.get("category"),
